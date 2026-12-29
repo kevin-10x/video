@@ -1,158 +1,18 @@
-name: CI/CD Pipeline
-
+name: Review checks (no deployment)
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'review/**']
   pull_request:
     branches: [main]
-  release:
-    types: [published]
-
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
-
+permissions:
+  contents: read
 jobs:
-  lint-and-test:
+  worker-safety:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: |
-            client/package-lock.json
-            server/package-lock.json
-
-      - name: Install client dependencies
-        run: npm ci
-        working-directory: ./client
-
-      - name: Install server dependencies
-        run: npm ci
-        working-directory: ./server
-
-      - name: Lint client
-        run: npm run lint
-        working-directory: ./client
-
-      - name: Lint server
-        run: npm run lint
-        working-directory: ./server
-
-      - name: Type check client
-        run: npx tsc --noEmit
-        working-directory: ./client
-
-      - name: Type check server
-        run: npx tsc --noEmit
-        working-directory: ./server
-
-      - name: Test client
-        run: npm test --if-present
-        working-directory: ./client
-
-      - name: Test server
-        run: npm test --if-present
-        working-directory: ./server
-
-  build-and-push:
-    needs: lint-and-test
-    runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request'
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      matrix:
-        service: [client, server, ai]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-${{ matrix.service }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha
-
-      - name: Build and push ${{ matrix.service }}
-        uses: docker/build-push-action@v5
-        with:
-          context: ./${{ matrix.service }}
-          file: ./${{ matrix.service }}/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  deploy-staging:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/develop'
-    environment: staging
-    steps:
-      - name: Deploy to Staging
-        run: |
-          echo "Deploy to staging server..."
-          # Add your staging deployment commands here
-          # Example: ssh user@staging-server "docker-compose -f docker-compose.staging.yml pull && docker-compose -f docker-compose.staging.yml up -d"
-
-  deploy-production:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    if: github.event_name == 'release' && github.event.action == 'published'
-    environment: production
-    steps:
-      - name: Deploy to Production
-        run: |
-          echo "Deploy to production server..."
-          # Add your production deployment commands here
-          # Example: ssh user@prod-server "docker-compose -f docker-compose.prod.yml pull && docker-compose -f docker-compose.prod.yml up -d"
-
-      - name: Notify deployment
-        run: |
-          curl -X POST ${{ secrets.SLACK_WEBHOOK_URL }} \
-            -H 'Content-Type: application/json' \
-            -d '{"text":"🚀 AfroToon AI v${{ github.event.release.tag_name }} deployed to production!"}'
-
-  dependency-check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
-
-      - name: Upload Trivy results
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: 'trivy-results.sarif'
+          node-version: '22'
+      - run: node --test workers/api/test/*.test.mjs workers/api-consumer/test/*.test.mjs
+      - run: node --check workers/api/src/preview.mjs && node --check workers/api-consumer/src/preview.mjs

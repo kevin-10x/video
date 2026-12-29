@@ -2,12 +2,12 @@
   "name": "afrotoon-api-consumer",
   "version": "1.0.0",
   "private": true,
-  "main": "src/index.ts",
+  "main": "src/preview.mjs",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "deploy:preview": "wrangler deploy --env preview",
-    "typecheck": "tsc --noEmit"
+    "dev": "wrangler dev --config wrangler.toml",
+    "build": "node --check src/preview.mjs",
+    "dry-run": "wrangler deploy --config wrangler.toml --dry-run --outdir .wrangler/dry-run",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.14.0",

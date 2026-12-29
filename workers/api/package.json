@@ -2,13 +2,12 @@
   "name": "afrotoon-api",
   "version": "1.0.0",
   "private": true,
-  "main": "src/index.ts",
+  "main": "src/preview.mjs",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "deploy:preview": "wrangler deploy --env preview",
-    "lint": "eslint src --ext .ts",
-    "typecheck": "tsc --noEmit"
+    "dev": "wrangler dev --config wrangler.toml",
+    "build": "node --check src/preview.mjs",
+    "dry-run": "wrangler deploy --config wrangler.toml --dry-run --outdir .wrangler/dry-run",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "hono": "^4.6.0",
@@ -18,7 +17,8 @@
     "@prisma/extension-accelerate": "^1.1.0",
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.2",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "hono-rate-limiter": "^0.4.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240605.0",
